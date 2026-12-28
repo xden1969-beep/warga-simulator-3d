@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#87ceeb">
+  <title>Warga Simulator</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { background: #87ceeb; font-family: Arial, sans-serif; }
+    canvas { display: block; }
+    #ui { position: fixed; inset: 0; color: white; pointer-events: none; text-shadow: 1px 2px 3px #222; }
+    #top { padding: 12px; background: linear-gradient(#0009, transparent); }
+    #help { position: absolute; bottom: 15px; left: 12px; padding: 12px; border-radius: 12px; background: #0009; font-size: 13px; line-height: 1.5; }
+    #interact { position: absolute; right: 18px; bottom: 35px; width: 58px; height: 58px; border: 0; border-radius: 50%; background: #ffb52e; font-size: 18px; font-weight: bold; pointer-events: auto; touch-action: manipulation; }
+    #stick { position: absolute; left: 20px; bottom: 25px; width: 115px; height: 115px; border-radius: 50%; background: #ffffff55; pointer-events: auto; touch-action: none; }
+    #knob { position: absolute; top: 33px; left: 33px; width: 48px; height: 48px; border-radius: 50%; background: #fff9; }
+    #msg { position: absolute; top: 75px; left: 50%; max-width: calc(100vw - 32px); padding: 10px; border-radius: 8px; background: #0009; text-align: center; transform: translateX(-50%); }
+    @media (max-width: 600px) {
+      #help { bottom: 150px; font-size: 11px; }
+      #stick { width: 105px; height: 105px; }
+      #knob { top: 28px; left: 28px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <div id="top"><b>WARGA SIMULATOR</b><br><span id="status">Jalan kaki • Pagi hari</span></div>
+    <div id="msg">Selamat datang di kampung!</div>
+    <div id="help">WASD / panah: Bergerak<br>SHIFT: Berlari<br>E: Naik / turun motor<br>Mouse: Putar kamera</div>
+    <div id="stick" aria-label="Kontrol gerakan"><div id="knob"></div></div>
+    <button id="interact" type="button" aria-label="Naik atau turun motor">E</button>
+  </div>
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x8bc9ed);
+    scene.fog = new THREE.Fog(0x8bc9ed, 65, 190);
+
+    const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 400);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x64734b, 2));
+    const sun = new THREE.DirectionalLight(0xfff1cf, 2.2);
+    sun.position.set(-30, 55, 25);
+    sun.castShadow = true;
+    scene.add(sun);
+
+    function mat(color) { return new THREE.MeshStandardMaterial({ color, roughness: 0.9 }); }
+    const green = mat(0x579c43), road = mat(0x45494b), brown = mat(0x87552e);
+    const roof = mat(0x98452e), dark = mat(0x252a30), blue = mat(0x2674a8);
+
+    function box(x, y, z, w, h, d, material) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
+    function cube(x, y, z, w, h, d, material) {
+      const mesh = box(x, y, z, w, h, d, material);
+      scene.add(mesh);
+      return mesh;
+    }
+    function ground(x, z, w, d, material) {
+      const mesh = box(x, -0.1, z, w, 0.15, d, material);
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      return mesh;
+    }
+
+    ground(0, 0, 200, 200, green);
+    ground(0, 0, 10, 190, road);
+    ground(0, 0, 190, 10, road);
+    const roadMarking = mat(0xe8d7a2);
+    for (let z = -85; z < 90; z += 9) cube(0, 0.01, z, 0.16, 0.03, 4, roadMarking);
+
+    function house(x, z, color) {
+      cube(x, 1.4, z, 7, 2.8, 6, mat(color));
+      const roofMesh = new THREE.Mesh(new THREE.ConeGeometry(5.1, 2.3, 4), roof);
+      roofMesh.rotation.y = Math.PI / 4;
+      roofMesh.scale.set(1, 0.55, 0.85);
+      roofMesh.position.set(x, 3.8, z);
+      roofMesh.castShadow = true;
+      scene.add(roofMesh);
+      cube(x, 1, z + 3.06, 1.2, 2, 0.12, brown);
+      for (const offset of [-2, 2]) cube(x + offset, 1.8, z + 3.08, 1.1, 0.9, 0.1, blue);
+    }
+    for (let z = -65; z <= 65; z += 22) {
+      house(-12, z, 0xe7d6b5);
+      house(12, z, 0xd9e4dc);
+    }
+
+    cube(-22, 1.5, -8, 8, 3, 7, mat(0xc58a52));
+    cube(-22, 3.3, -8, 9, 0.4, 8, roof);
+    cube(-22, 1.4, -4.35, 7, 0.3, 0.3, brown);
+    cube(-22, 2, -4.4, 5, 0.6, 0.2, mat(0xf4d36b));
+    cube(-22, 3.8, -4.2, 3, 0.4, 0.1, mat(0xe8dfc9));
+
+    cube(22, 1, 10, 7, 2, 6, mat(0x9c744d));
+    cube(22, 2.2, 10, 8, 0.3, 7, roof);
+    cube(19.5, 1.2, 13, 1, 0.6, 0.5, brown);
+    cube(24, 1.2, 13, 1, 0.6, 0.5, brown);
+    cube(22, 2.8, 10, 1, 0.8, 0.3, mat(0xffd75e));
+
+    for (const x of [-48, 48]) {
+      for (let z = -60; z <= 60; z += 18) {
+        ground(x, z, 24, 15, mat(0x75a84d));
+        for (let i = 0; i < 9; i++) {
+          const plant = cube(x - 9 + i * 2, 0.25, z, 0.08, 0.45, 0.08, mat(0x2d7135));
+          plant.rotation.z = 0.15;
+        }
+      }
+    }
+
+    function tree(x, z) {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 5, 7), brown);
+      trunk.position.set(x, 2.5, z);
+      trunk.castShadow = true;
+      scene.add(trunk);
+      for (let i = 0; i < 8; i++) {
+        const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.55, 4, 5), mat(0x236b35));
+        leaf.position.set(x + Math.cos(i * Math.PI / 4) * 1.2, 5, z + Math.sin(i * Math.PI / 4) * 1.2);
+        leaf.rotation.z = Math.PI / 2;
+        leaf.rotation.y = i * Math.PI / 4;
+        scene.add(leaf);
+      }
+    }
+    for (let i = 0; i < 24; i++) tree((i % 2 ? 1 : -1) * (30 + Math.random() * 22), -75 + i * 6);
+
+    for (let i = 0; i < 7; i++) {
+      const mountain = new THREE.Mesh(new THREE.ConeGeometry(18 + Math.random() * 12, 30 + Math.random() * 20, 5), mat(0x607c68));
+      mountain.position.set(-90 + i * 30, 13, -110);
+      scene.add(mountain);
+    }
+
+    const player = new THREE.Group();
+    scene.add(player);
+    const body = box(0, 1.25, 0, 0.8, 1.1, 0.45, blue);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 16), mat(0xb8794f));
+    head.position.y = 2;
+    const legs = box(0, 0.4, 0, 0.65, 0.8, 0.4, dark);
+    player.add(body, head, legs);
+    player.position.set(0, 0, 22);
+
+    const bike = new THREE.Group();
+    const frame = box(0, 0.85, 0, 1.8, 0.45, 0.55, mat(0xd62d27));
+    bike.add(frame);
+    for (const z of [-0.8, 0.8]) {
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.13, 10, 20), dark);
+      wheel.rotation.y = Math.PI / 2;
+      wheel.position.set(0, 0.45, z);
+      bike.add(wheel);
+    }
+    const seat = box(0, 1.3, -0.05, 0.8, 0.15, 0.5, dark);
+    bike.add(seat);
+    bike.position.set(3, 0, 22);
+    scene.add(bike);
+
+    const npcs = [];
+    const shirts = [0xd36d42, 0x427eaa, 0x5b934c, 0xd6b64d];
+    for (let i = 0; i < 8; i++) {
+      const npc = new THREE.Group();
+      const shirt = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.42, 1.1, 8), mat(shirts[i % shirts.length]));
+      shirt.position.y = 1;
+      const npcHead = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), mat(0xb8794f));
+      npcHead.position.y = 1.75;
+      npc.add(shirt, npcHead);
+      npc.position.set(i % 2 ? -17 : 17, 0, -45 + i * 12);
+      scene.add(npc);
+      npcs.push(npc);
+    }
+
+    const keys = {};
+    let riding = false;
+    let angle = 0;
+    addEventListener('keydown', event => {
+      keys[event.key.toLowerCase()] = true;
+      if (!event.repeat && event.key.toLowerCase() === 'e') toggleRide();
+    });
+    addEventListener('keyup', event => { keys[event.key.toLowerCase()] = false; });
+    document.getElementById('interact').addEventListener('click', toggleRide);
+
+    function toggleRide() {
+      if (!riding && player.position.distanceTo(bike.position) >= 4) return;
+      riding = !riding;
+      if (riding) {
+        player.position.copy(bike.position);
+        player.visible = false;
+      } else {
+        player.visible = true;
+        player.position.copy(bike.position);
+        player.position.x += 1.5;
+      }
+      document.getElementById('status').textContent = riding ? 'Naik motor • Kampung' : 'Jalan kaki • Kampung';
+      say(riding ? 'Kamu naik motor!' : 'Kamu turun dari motor.');
+    }
+
+    let joyX = 0, joyY = 0;
+    const stick = document.getElementById('stick');
+    const knob = document.getElementById('knob');
+    stick.addEventListener('pointerdown', event => stick.setPointerCapture(event.pointerId));
+    stick.addEventListener('pointermove', event => {
+      if (!stick.hasPointerCapture(event.pointerId)) return;
+      const rect = stick.getBoundingClientRect();
+      const x = event.clientX - rect.left - rect.width / 2;
+      const y = event.clientY - rect.top - rect.height / 2;
+      const length = Math.hypot(x, y);
+      const scale = Math.min(1, 48 / (length || 1));
+      joyX = x * scale / 48;
+      joyY = y * scale / 48;
+      knob.style.transform = `translate(${joyX * 40}px, ${joyY * 40}px)`;
+    });
+    function releaseStick() {
+      joyX = joyY = 0;
+      knob.style.transform = '';
+    }
+    stick.addEventListener('pointerup', releaseStick);
+    stick.addEventListener('pointercancel', releaseStick);
+
+    let dragging = false;
+    let lastX = 0;
+    renderer.domElement.addEventListener('pointerdown', event => {
+      if (event.pointerType !== 'mouse') return;
+      dragging = true;
+      lastX = event.clientX;
+    });
+    addEventListener('pointerup', () => { dragging = false; });
+    addEventListener('pointermove', event => {
+      if (dragging) {
+        angle -= (event.clientX - lastX) * 0.006;
+        lastX = event.clientX;
+      }
+    });
+
+    function say(text) {
+      const message = document.getElementById('msg');
+      message.textContent = text;
+      message.style.display = 'block';
+      clearTimeout(window.messageTimeout);
+      window.messageTimeout = setTimeout(() => { message.style.display = 'none'; }, 2200);
+    }
+
+    let clock = 0;
+    function animate() {
+      requestAnimationFrame(animate);
+      const forward = (keys.w || keys.arrowup ? -1 : 0) + (keys.s || keys.arrowdown ? 1 : 0) - joyY;
+      const side = (keys.a || keys.arrowleft ? 1 : 0) + (keys.d || keys.arrowright ? -1 : 0) + joyX;
+      const speed = (riding ? 13 : 5) * (keys.shift ? 1.6 : 1);
+      const target = riding ? bike : player;
+      const movement = new THREE.Vector3(side, 0, forward);
+      if (movement.length() > 1) movement.normalize();
+      movement.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+      target.position.addScaledVector(movement, speed * 0.016);
+      target.position.x = THREE.MathUtils.clamp(target.position.x, -85, 85);
+      target.position.z = THREE.MathUtils.clamp(target.position.z, -85, 85);
+      target.rotation.y = angle + Math.PI;
+      if (riding) player.position.copy(bike.position);
+
+      const focus = riding ? bike.position : player.position;
+      const offset = new THREE.Vector3(Math.sin(angle) * 8, 5, Math.cos(angle) * 8);
+      camera.position.lerp(new THREE.Vector3(focus.x + offset.x, focus.y + offset.y, focus.z + offset.z), 0.09);
+      camera.lookAt(focus.x, focus.y + 1, focus.z);
+      clock += 0.016;
+      npcs.forEach((npc, i) => { npc.position.x += Math.sin(clock * 0.5 + i) * 0.003; });
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>
